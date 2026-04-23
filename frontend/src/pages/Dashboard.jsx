@@ -6,8 +6,11 @@ const Dashboard = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const location = localStorage.getItem("userLocation") || "Unknown Location";
+  const crop = localStorage.getItem("selectedCrop") || "Your Crop";
+
   useEffect(() => {
-    getDashboardSummary()
+    getDashboardSummary(location, crop)
       .then((res) => {
         setData(res);
         setLoading(false);
@@ -16,13 +19,17 @@ const Dashboard = () => {
         console.error("Error fetching dashboard summary:", err);
         setLoading(false);
       });
-  }, []);
+  }, [location, crop]);
 
   if (loading) return <div>Loading dashboard...</div>;
   if (!data) return <div>Error loading data. Backend might be down.</div>;
 
   return (
     <div>
+      <div style={{ marginBottom: '2rem' }}>
+        <h2 style={{ color: 'var(--primary-dark)' }}>Hello! Your farm in {location}</h2>
+        <p style={{ color: 'var(--text-secondary)' }}>Monitoring insights for <strong>{crop}</strong></p>
+      </div>
       <div className="dashboard-grid">
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>

@@ -7,8 +7,8 @@ const api = axios.create({
   }
 });
 
-export const getDashboardSummary = async () => {
-  const response = await api.get('/dashboard_summary');
+export const getDashboardSummary = async (location, crop) => {
+  const response = await api.get('/dashboard_summary', { params: { location, crop }});
   return response.data;
 };
 

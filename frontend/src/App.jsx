@@ -5,13 +5,14 @@ import Dashboard from './pages/Dashboard';
 import DiseaseDetection from './pages/DiseaseDetection';
 import PricePrediction from './pages/PricePrediction';
 import GovtSchemes from './pages/GovtSchemes';
+import Onboarding from './pages/Onboarding';
 
 const Sidebar = () => {
   return (
     <div className="sidebar">
       <h2>AgriSmart</h2>
       <nav>
-        <NavLink to="/" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
+        <NavLink to="/dashboard" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
           <Home size={20} /> Dashboard
         </NavLink>
         <NavLink to="/detect" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
@@ -31,7 +32,7 @@ const Sidebar = () => {
 const Header = () => {
   const location = useLocation();
   const titleMap = {
-    '/': 'Overview Dashboard',
+    '/dashboard': 'Overview Dashboard',
     '/detect': 'Crop Disease AI Detection',
     '/predict': 'Market Price Prediction',
     '/schemes': 'Government Schemes & Subsidies',
@@ -51,16 +52,15 @@ const Header = () => {
   );
 };
 
-function App() {
+function MainApp() {
   return (
-    <Router>
       <div className="app-container">
         <Sidebar />
         <div className="main-content">
           <Header />
           <div className="page-content">
             <Routes>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/detect" element={<DiseaseDetection />} />
               <Route path="/predict" element={<PricePrediction />} />
               <Route path="/schemes" element={<GovtSchemes />} />
@@ -68,6 +68,16 @@ function App() {
           </div>
         </div>
       </div>
+  );
+}
+
+function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/" element={<Onboarding />} />
+        <Route path="/*" element={<MainApp />} />
+      </Routes>
     </Router>
   );
 }

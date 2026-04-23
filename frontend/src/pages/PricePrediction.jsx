@@ -6,24 +6,13 @@ import { TrendingUp, Info } from 'lucide-react';
 const PricePrediction = () => {
   const [formData, setFormData] = useState({
     crop_name: 'Wheat',
-    month: new Date().getMonth() + 1,
-    rainfall: 100,
-    temperature: 25,
-    humidity: 60
+    mandi_location: 'Delhi',
+    quantity_kg: 500,
+    number_of_days: 7
   });
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  
-  // Dummy historical data for visualization effect
-  const historicalData = [
-    { month: 'Jan', price: 2100 },
-    { month: 'Feb', price: 2150 },
-    { month: 'Mar', price: 2120 },
-    { month: 'Apr', price: 2200 },
-    { month: 'May', price: 2250 },
-    { month: 'Jun', price: 2300 },
-  ];
 
   const handleChange = (e) => {
     setFormData({
@@ -62,20 +51,16 @@ const PricePrediction = () => {
             </select>
           </div>
           <div className="form-group">
-            <label>Target Month (1-12)</label>
-            <input type="number" name="month" min="1" max="12" value={formData.month} onChange={handleChange} required />
+            <label>Mandi Location</label>
+            <input type="text" name="mandi_location" value={formData.mandi_location} onChange={handleChange} required />
           </div>
           <div className="form-group">
-            <label>Expected Rainfall (mm)</label>
-            <input type="number" name="rainfall" value={formData.rainfall} onChange={handleChange} required />
+            <label>Quantity (kg)</label>
+            <input type="number" name="quantity_kg" value={formData.quantity_kg} onChange={handleChange} required min="1" />
           </div>
           <div className="form-group">
-            <label>Expected Temperature (°C)</label>
-            <input type="number" name="temperature" value={formData.temperature} onChange={handleChange} required />
-          </div>
-          <div className="form-group">
-            <label>Expected Humidity (%)</label>
-            <input type="number" name="humidity" value={formData.humidity} onChange={handleChange} required />
+            <label>Number of Days</label>
+            <input type="number" name="number_of_days" value={formData.number_of_days} onChange={handleChange} required min="1" max="60" />
           </div>
           <button type="submit" className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>
             {loading ? 'Analyzing Data...' : 'Forecast Price'}
@@ -84,35 +69,90 @@ const PricePrediction = () => {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-        <div className="card">
-          <h2 style={{ marginBottom: '1rem' }}>Market Price Trend (6 Months)</h2>
-          <div style={{ height: '300px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={historicalData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} />
-                <YAxis axisLine={false} tickLine={false} domain={['dataMin - 100', 'dataMax + 100']} />
-                <Tooltip contentStyle={{ borderRadius: '0.5rem', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
-                <Legend />
-                <Line type="monotone" dataKey="price" stroke="var(--primary-color)" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 8 }} name={`Historical Price (₹)`} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
         {result && !result.error && (
-          <div className="card" style={{ backgroundColor: '#E6FFFA', border: '1px solid var(--primary-color)' }}>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--primary-dark)' }}>
-              <Info size={20} /> AI Forecast Result
-            </h3>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '1rem', marginTop: '1rem' }}>
-              <span style={{ fontSize: '1.25rem', color: 'var(--text-secondary)' }}>Predicted Price for {formData.crop_name}:</span>
-              <span style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--primary-color)' }}>₹{result.predicted_price}</span>
+          <>
+            <div className="card" style={{ borderTop: `4px solid ${result.trend === 'Falling' ? '#ef4444' : result.trend === 'Rising' ? '#22c55e' : '#3b82f6'}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Market Insight ({formData.crop_name} - {formData.mandi_location})</h3>
+                <div style={{ textAlign: 'right' }}>
+                  <p style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: result.trend === 'Falling' ? '#ef4444' : result.trend === 'Rising' ? '#22c55e' : '#3b82f6', fontWeight: 'bold' }}>
+                     Trend: {result.trend}
+                  </p>
+                  <p style={{ fontWeight: 'bold', fontSize: '1.1rem', marginTop: '0.25rem' }}>Action: {result.action}</p>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem', backgroundColor: '#f9fafb', padding: '1rem', borderRadius: '0.5rem' }}>
+                <div>
+                  <p style={{ color: '#4b5563', marginBottom: '0.25rem' }}>Today:</p>
+                  <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>₹{result.day_1_price}/kg</p>
+                </div>
+                <div>
+                  <p style={{ color: '#4b5563', marginBottom: '0.25rem' }}>After {result.target_day} days:</p>
+                  <p style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>₹{result.target_day_price}/kg</p>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
+                <div>
+                  <p style={{ color: '#4b5563', marginBottom: '0.25rem' }}>
+                    {result.profit_loss_per_kg < 0 ? 'Loss if delayed:' : 'Gain if delayed:'}
+                  </p>
+                  <p style={{ fontSize: '1.1rem', fontWeight: 'bold', color: result.profit_loss_per_kg < 0 ? '#ef4444' : '#22c55e' }}>
+                    ₹{Math.abs(result.profit_loss_per_kg)}/kg
+                  </p>
+                </div>
+                <div>
+                  <p style={{ color: '#4b5563', marginBottom: '0.25rem' }}>Best Day to Sell:</p>
+                  <p style={{ fontSize: '1.1rem', fontWeight: 'bold' }}>{result.best_day}</p>
+                  
+                  <p style={{ color: '#4b5563', marginBottom: '0.25rem', marginTop: '0.5rem' }}>Worst Day:</p>
+                  <p style={{ fontSize: '1.1rem', fontWeight: 'bold' }}>{result.worst_day}</p>
+                </div>
+              </div>
+
+              <div style={{ padding: '1rem', backgroundColor: result.trend === 'Falling' ? '#fef2f2' : result.trend === 'Rising' ? '#f0fdf4' : '#eff6ff', borderRadius: '0.5rem', marginBottom: '1.5rem' }}>
+                <p style={{ fontWeight: 'bold', fontSize: '1.1rem', marginBottom: '0.25rem' }}>Recommendation: {result.recommendation}</p>
+                <p style={{ color: '#4b5563' }}>Reason: {result.reason}</p>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#6b7280', fontSize: '0.9rem' }}>
+                <p>Confidence: <span style={{ fontWeight: 'bold' }}>{result.confidence}</span></p>
+              </div>
             </div>
-            <p style={{ marginTop: '0.5rem', color: 'var(--text-secondary)' }}>
-              Based on the specified weather conditions and historical trends.
-            </p>
-          </div>
+
+            <div className="card">
+              <h3 style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                Price Trend Visualization
+                <span className="badge" style={{ fontSize: '0.8rem', backgroundColor: result.trend === 'Falling' ? '#fee2e2' : result.trend === 'Rising' ? '#dcfce7' : '#dbeafe', color: result.trend === 'Falling' ? '#991b1b' : result.trend === 'Rising' ? '#166534' : '#1e40af', padding: '0.25rem 0.5rem', borderRadius: '1rem' }}>
+                  Line color → {result.trend} trend
+                </span>
+              </h3>
+              <div style={{ height: '300px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={result.graph_data}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-color)" />
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} />
+                    <YAxis axisLine={false} tickLine={false} domain={['dataMin - 50', 'dataMax + 50']} tickFormatter={(value) => `₹${value}`} />
+                    <Tooltip 
+                      formatter={(value) => [`₹${value}/kg`, 'Predicted Price']} 
+                      contentStyle={{ borderRadius: '0.5rem', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} 
+                    />
+                    <Legend />
+                    <Line 
+                      type="monotone" 
+                      dataKey="price" 
+                      stroke={result.trend === 'Falling' ? '#ef4444' : result.trend === 'Rising' ? '#22c55e' : '#3b82f6'} 
+                      strokeWidth={3} 
+                      dot={{ r: 4 }} 
+                      activeDot={{ r: 8 }} 
+                      name={`${formData.crop_name} Price Trend`} 
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </>
         )}
 
         {result && result.error && (

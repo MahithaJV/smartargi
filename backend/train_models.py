@@ -18,7 +18,7 @@ def train_price_model():
     df['crop_encoded'] = le.fit_transform(df['crop'])
     
     # Features & Target
-    X = df[['month', 'crop_encoded', 'rainfall', 'temperature', 'humidity']]
+    X = df[['day_of_year', 'crop_encoded', 'rainfall', 'temperature', 'humidity']]
     y = df['price']
     
     # Train the model
