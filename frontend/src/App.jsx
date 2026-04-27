@@ -10,7 +10,7 @@ import Onboarding from './pages/Onboarding';
 const Sidebar = () => {
   return (
     <div className="sidebar">
-      <h2>AgriSmart</h2>
+      <h2>SmartAgri</h2>
       <nav>
         <NavLink to="/dashboard" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
           <Home size={20} /> Dashboard

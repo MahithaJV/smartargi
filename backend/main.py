@@ -6,6 +6,7 @@ from pydantic import BaseModel
 import random
 import os
 import requests
+from functools import lru_cache
 
 app = FastAPI(title="Smart Agriculture API")
 
@@ -22,13 +23,14 @@ app.add_middleware(
 price_model = None
 crop_encoder = None
 
+@lru_cache(maxsize=100)
 def get_real_weather(location: str):
     city = location if location and location not in ["Unknown", "Unknown Location", ""] else "Delhi"
     temperature, humidity, rainfall = 25.0, 60.0, 0.0
     condition = "Partly Cloudy"
     try:
         geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1&language=en&format=json"
-        geo_response = requests.get(geo_url)
+        geo_response = requests.get(geo_url, timeout=3)
         if geo_response.status_code == 200:
             geo_data = geo_response.json()
             if "results" in geo_data and len(geo_data["results"]) > 0:
@@ -36,7 +38,7 @@ def get_real_weather(location: str):
                 lon = geo_data["results"][0]["longitude"]
                 
                 weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code"
-                weather_response = requests.get(weather_url)
+                weather_response = requests.get(weather_url, timeout=3)
                 if weather_response.status_code == 200:
                     w_data = weather_response.json()
                     current = w_data.get("current", {})
