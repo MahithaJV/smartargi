@@ -3,7 +3,7 @@ import numpy as np
 import random
 import os
 
-# Create dummy data directory
+# Create data directory
 os.makedirs("data", exist_ok=True)
 
 def generate_price_data():
@@ -13,14 +13,14 @@ def generate_price_data():
     crops = ['Wheat', 'Rice', 'Corn', 'Cotton']
     data = []
     
-    # Generate 730 days (2 years) of fake historical data for each crop
+    # Generate 730 days (2 years) of synthetic historical data for each crop
     for crop in crops:
         base_price = random.randint(1500, 3000)
         # Seasonal base prices logic
         for day in range(1, 731):
             day_of_year = (day - 1) % 365 + 1
             
-            # simulate daily price changes (-2% to +2%)
+            # Apply daily price variation (-2% to +2%)
             price_change = random.uniform(-0.02, 0.02)
             # Add a slight seasonal drift based on day_of_year
             drift = np.sin((day_of_year / 365) * 2 * np.pi) * 5

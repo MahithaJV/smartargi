@@ -22,11 +22,8 @@ const DiseaseDetection = () => {
     setLoading(true);
     try {
       const res = await detectDisease(file);
-      // simulate artificial delay for scanning effect
-      setTimeout(() => {
-        setResult(res);
-        setLoading(false);
-      }, 1500);
+      setResult(res);
+      setLoading(false);
     } catch (err) {
       console.error(err);
       setLoading(false);

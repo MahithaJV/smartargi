@@ -2,11 +2,13 @@ from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 import pickle
 import pandas as pd
+import numpy as np
 from pydantic import BaseModel
-import random
 import os
+import io
 import requests
 from functools import lru_cache
+from PIL import Image
 
 app = FastAPI(title="Smart Agriculture API")
 
@@ -22,6 +24,88 @@ app.add_middleware(
 # Global variables for models
 price_model = None
 crop_encoder = None
+disease_model = None
+
+# PlantVillage class names — maps model output index to human-readable label
+DISEASE_CLASS_NAMES = [
+    "Apple___Apple_scab", "Apple___Black_rot", "Apple___Cedar_apple_rust", "Apple___healthy",
+    "Blueberry___healthy",
+    "Cherry_(including_sour)___Powdery_mildew", "Cherry_(including_sour)___healthy",
+    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot", "Corn_(maize)___Common_rust_",
+    "Corn_(maize)___Northern_Leaf_Blight", "Corn_(maize)___healthy",
+    "Grape___Black_rot", "Grape___Esca_(Black_Measles)", "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)",
+    "Grape___healthy",
+    "Orange___Haunglongbing_(Citrus_greening)",
+    "Peach___Bacterial_spot", "Peach___healthy",
+    "Pepper,_bell___Bacterial_spot", "Pepper,_bell___healthy",
+    "Potato___Early_blight", "Potato___Late_blight", "Potato___healthy",
+    "Raspberry___healthy",
+    "Soybean___healthy",
+    "Squash___Powdery_mildew",
+    "Strawberry___Leaf_scorch", "Strawberry___healthy",
+    "Tomato___Bacterial_spot", "Tomato___Early_blight", "Tomato___Late_blight",
+    "Tomato___Leaf_Mold", "Tomato___Septoria_leaf_spot",
+    "Tomato___Spider_mites Two-spotted_spider_mite", "Tomato___Target_Spot",
+    "Tomato___Tomato_Yellow_Leaf_Curl_Virus", "Tomato___Tomato_mosaic_virus",
+    "Tomato___healthy"
+]
+
+# Action recommendations based on disease detection
+DISEASE_ACTIONS = {
+    "healthy": "No action needed. Your crop looks healthy. Continue regular monitoring and maintenance.",
+    "scab": "Apply appropriate fungicide (captan or myclobutanil). Remove and destroy fallen leaves to reduce spread.",
+    "black_rot": "Prune out infected areas. Apply fungicides during the growing season. Improve air circulation.",
+    "cedar_apple_rust": "Apply fungicide at bud break. Remove nearby juniper/cedar trees if possible.",
+    "rust": "Apply sulfur-based or triazole fungicides immediately. Remove severely infected leaves.",
+    "powdery_mildew": "Spray with neem oil, potassium bicarbonate, or sulfur-based fungicide. Ensure good air circulation.",
+    "cercospora": "Apply strobilurin or triazole fungicides. Rotate crops and remove infected debris.",
+    "gray_leaf_spot": "Apply foliar fungicides. Use resistant hybrids for future planting.",
+    "common_rust": "Apply fungicide if infection is caught early. Use resistant varieties in the future.",
+    "northern_leaf_blight": "Apply fungicides at first sign. Use resistant hybrids and practice crop rotation.",
+    "leaf_blight": "Remove infected leaves. Apply copper-based fungicides. Avoid overhead irrigation.",
+    "esca": "Prune infected wood during dormancy. No chemical cure exists — focus on prevention.",
+    "black_measles": "Prune infected wood during dormancy. No chemical cure exists — focus on prevention.",
+    "haunglongbing": "Remove and destroy infected trees immediately. Control psyllid vectors with insecticides.",
+    "citrus_greening": "Remove and destroy infected trees immediately. Control psyllid vectors with insecticides.",
+    "bacterial_spot": "Apply copper-based bactericides. Use disease-free seeds and resistant varieties.",
+    "early_blight": "Apply chlorothalonil or mancozeb fungicides. Practice crop rotation and remove debris.",
+    "late_blight": "Apply metalaxyl or chlorothalonil immediately. Destroy all infected plant material.",
+    "leaf_mold": "Improve ventilation and reduce humidity. Apply fungicides if necessary.",
+    "septoria_leaf_spot": "Apply fungicides containing chlorothalonil. Remove lower infected leaves. Avoid overhead watering.",
+    "spider_mites": "Apply miticides or insecticidal soap. Increase humidity around plants. Introduce predatory mites.",
+    "target_spot": "Apply fungicides. Remove infected foliage. Practice proper crop rotation.",
+    "yellow_leaf_curl_virus": "Control whitefly vectors with insecticides. Remove and destroy infected plants. Use resistant varieties.",
+    "mosaic_virus": "Remove and destroy infected plants immediately. Control aphid vectors. Disinfect tools.",
+    "leaf_scorch": "Ensure adequate watering. Remove severely damaged foliage. Improve soil drainage.",
+}
+
+
+def get_disease_action(class_name: str) -> str:
+    """Look up an action recommendation by matching keywords in the class name."""
+    name_lower = class_name.lower()
+
+    if "healthy" in name_lower:
+        return DISEASE_ACTIONS["healthy"]
+
+    # Try to match keywords from the actions dictionary
+    for key, action in DISEASE_ACTIONS.items():
+        if key in name_lower:
+            return action
+
+    return "Monitor the crop closely. Consult a local agricultural extension officer for specific treatment recommendations."
+
+
+def format_disease_name(class_name: str) -> str:
+    """Convert class names like 'Tomato___Early_blight' to 'Tomato — Early Blight'."""
+    parts = class_name.split("___")
+    if len(parts) == 2:
+        crop = parts[0].replace("_", " ")
+        disease = parts[1].replace("_", " ").strip()
+        if disease.lower() == "healthy":
+            return "Healthy"
+        return f"{crop} — {disease.title()}"
+    return class_name.replace("_", " ")
+
 
 @lru_cache(maxsize=100)
 def get_real_weather(location: str):
@@ -63,17 +147,39 @@ def get_real_weather(location: str):
 
 @app.on_event("startup")
 def load_models():
-    global price_model, crop_encoder
+    global price_model, crop_encoder, disease_model
     import traceback
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Load price prediction models
     try:
-        base_dir = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(base_dir, "models", "price_model.pkl"), "rb") as f:
             price_model = pickle.load(f)
         with open(os.path.join(base_dir, "models", "crop_encoder.pkl"), "rb") as f:
             crop_encoder = pickle.load(f)
-        print("Models loaded successfully.")
+        print("Price prediction models loaded successfully.")
     except Exception as e:
-        print("Could not load models.")
+        print("Could not load price prediction models.")
+        traceback.print_exc()
+
+    # Load disease detection model (PyTorch)
+    try:
+        disease_model_path = os.path.join(base_dir, "models", "disease_model.pth")
+        if os.path.exists(disease_model_path):
+            import torch
+            from torchvision import models as tv_models
+            # Load MobileNetV2 architecture with custom classifier head
+            model = tv_models.mobilenet_v2(weights=None)
+            num_classes = len(DISEASE_CLASS_NAMES)
+            model.classifier[1] = torch.nn.Linear(model.last_channel, num_classes)
+            model.load_state_dict(torch.load(disease_model_path, map_location="cpu", weights_only=True))
+            model.eval()
+            disease_model = model
+            print("Disease detection model loaded successfully.")
+        else:
+            print(f"Disease model not found at {disease_model_path}. Disease detection will be unavailable.")
+    except Exception as e:
+        print("Could not load disease detection model.")
         traceback.print_exc()
 
 class PredictionRequest(BaseModel):
@@ -99,54 +205,38 @@ def predict_price(request: PredictionRequest):
         
         from datetime import datetime
         day_of_year_val = datetime.now().timetuple().tm_yday
-        rainfall_val = rain_val
-        temperature_val = temp_val
-        humidity_val = hum_val
 
-        input_data = pd.DataFrame([{
-            'day_of_year': day_of_year_val,
-            'crop_encoded': crop_encoded,
-            'rainfall': rainfall_val,
-            'temperature': temperature_val,
-            'humidity': humidity_val
-        }])
-        
-        # Base prediction for Day 1
-        base_prediction = price_model.predict(input_data)[0]
-        
-        # Simulate a trend for target days based on crop and some randomized factors
-        daily_trend_factor = random.uniform(-0.02, 0.02) 
-        
+        # Run model prediction for each future day
         graph_data = []
-        current_price = base_prediction
-        
         min_price = float('inf')
         max_price = 0
         best_day_name = ""
         worst_day_name = ""
-        
-        for day in range(1, request.number_of_days + 1):
-            if day == 1:
-                price = current_price
-                day_name = "Today"
-            else:
-                price = current_price * (1 + daily_trend_factor)
-                # Adding some random fluctuation
-                price = price * (1 + random.uniform(-0.01, 0.01))
-                day_name = f"Day {day}"
-            
+
+        for day_offset in range(request.number_of_days):
+            future_day = (day_of_year_val + day_offset - 1) % 365 + 1
+            day_name = "Today" if day_offset == 0 else f"Day {day_offset + 1}"
+
+            input_data = pd.DataFrame([{
+                'day_of_year': future_day,
+                'crop_encoded': crop_encoded,
+                'rainfall': rain_val,
+                'temperature': temp_val,
+                'humidity': hum_val
+            }])
+
+            price = float(price_model.predict(input_data)[0])
             rounded_price = round(price, 2)
+
             graph_data.append({"day": day_name, "price": rounded_price})
-            
+
             if rounded_price > max_price:
                 max_price = rounded_price
                 best_day_name = day_name
             if rounded_price < min_price:
                 min_price = rounded_price
                 worst_day_name = day_name
-                
-            current_price = price
-            
+
         day_1_price = round(graph_data[0]["price"], 2)
         target_day_price = round(graph_data[-1]["price"], 2)
         
@@ -154,10 +244,22 @@ def predict_price(request: PredictionRequest):
         earnings_after_n_days = target_day_price * request.quantity_kg
         
         profit_loss_per_kg = round(target_day_price - day_1_price, 2)
-        total_change_percent = ((target_day_price - day_1_price) / day_1_price) * 100
-        
-        confidence_val = random.randint(80, 95)
-        confidence = f"{confidence_val}-{confidence_val+5}%"
+        total_change_percent = ((target_day_price - day_1_price) / day_1_price) * 100 if day_1_price != 0 else 0
+
+        # Compute real confidence from RandomForest individual tree predictions
+        today_input = pd.DataFrame([{
+            'day_of_year': day_of_year_val,
+            'crop_encoded': crop_encoded,
+            'rainfall': rain_val,
+            'temperature': temp_val,
+            'humidity': hum_val
+        }])
+        tree_predictions = np.array([tree.predict(today_input)[0] for tree in price_model.estimators_])
+        std_dev = float(np.std(tree_predictions))
+        mean_pred = float(np.mean(tree_predictions))
+        cv = std_dev / mean_pred if mean_pred != 0 else 0
+        confidence_pct = max(0, min(100, round((1 - cv) * 100, 1)))
+        confidence = f"{confidence_pct}%"
         
         # Make a recommendation based on trend
         if total_change_percent > 2:
@@ -197,28 +299,50 @@ def predict_price(request: PredictionRequest):
 
 @app.post("/api/detect_disease")
 async def detect_disease(file: UploadFile = File(...)):
-    # Dummy disease detection logic
-    # In a real app, this would route the image through a CNN
-    content = await file.read()
-    
-    # Dummy results
-    diseases = ["Healthy", "Leaf Blight", "Rust", "Powdery Mildew"]
-    actions = {
-        "Healthy": "No action needed. Keep monitoring.",
-        "Leaf Blight": "Remove infected leaves and apply fungicide.",
-        "Rust": "Apply sulfur-based fungicides immediately.",
-        "Powdery Mildew": "Spray with neem oil or appropriate fungicide."
-    }
-    
-    detected = random.choice(diseases)
-    confidence = random.uniform(80.0, 99.9)
-    
-    return {
-        "filename": file.filename,
-        "disease": detected,
-        "confidence": round(confidence, 2),
-        "action": actions[detected]
-    }
+    if disease_model is None:
+        return {"error": "Disease detection model is not loaded. Please ensure 'models/disease_model.pth' exists."}
+
+    try:
+        import torch
+        from torchvision import transforms
+
+        content = await file.read()
+
+        # Preprocess the image for the PyTorch CNN model
+        image = Image.open(io.BytesIO(content)).convert("RGB")
+
+        preprocess = transforms.Compose([
+            transforms.Resize((224, 224)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ])
+        img_tensor = preprocess(image).unsqueeze(0)  # Add batch dimension
+
+        # Run real model inference
+        with torch.no_grad():
+            outputs = disease_model(img_tensor)
+            probabilities = torch.nn.functional.softmax(outputs, dim=1)
+            confidence_val, class_idx = torch.max(probabilities, dim=1)
+            confidence = float(confidence_val.item()) * 100
+            class_idx = int(class_idx.item())
+
+        # Map index to class name
+        if class_idx < len(DISEASE_CLASS_NAMES):
+            raw_class_name = DISEASE_CLASS_NAMES[class_idx]
+        else:
+            raw_class_name = f"Unknown_class_{class_idx}"
+
+        disease_display = format_disease_name(raw_class_name)
+        action = get_disease_action(raw_class_name)
+
+        return {
+            "filename": file.filename,
+            "disease": disease_display,
+            "confidence": round(confidence, 2),
+            "action": action
+        }
+    except Exception as e:
+        return {"error": f"Disease detection failed: {str(e)}"}
 
 @app.get("/api/dashboard_summary")
 def get_dashboard_summary(location: str = "Delhi", crop: str = "Crop"):
@@ -243,7 +367,7 @@ def get_dashboard_summary(location: str = "Delhi", crop: str = "Crop"):
 @app.get("/api/schemes")
 def get_schemes():
     return [
-        {"id": 1, "name": "PM KISAN Samman Nidhi", "description": "Provides income support to all landholding farmers' families in the country.", "amount": "₹6,000/year"},
-        {"id": 2, "name": "Pradhan Mantri Fasal Bima Yojana", "description": "Crop insurance scheme to provide financial support in case of crop failure.", "amount": "Varies by crop"},
-        {"id": 3, "name": "Soil Health Card Scheme", "description": "Provides information to farmers on nutrient status of their soil along with recommendations.", "amount": "Free Assessment"}
+        {"id": 1, "name": "PM KISAN Samman Nidhi", "description": "Provides income support to all landholding farmers' families in the country.", "amount": "₹6,000/year", "link": "https://pmkisan.gov.in/"},
+        {"id": 2, "name": "Pradhan Mantri Fasal Bima Yojana", "description": "Crop insurance scheme to provide financial support in case of crop failure.", "amount": "Varies by crop", "link": "https://pmfby.gov.in/"},
+        {"id": 3, "name": "Soil Health Card Scheme", "description": "Provides information to farmers on nutrient status of their soil along with recommendations.", "amount": "Free Assessment", "link": "https://soilhealth.dac.gov.in/"}
     ]

@@ -47,9 +47,9 @@ const GovtSchemes = () => {
                 {scheme.description}
               </p>
               
-              <button className="btn" style={{ width: '100%', justifyContent: 'center', backgroundColor: '#EDF2F7', color: 'var(--text-primary)' }}>
+              <a href={scheme.link} target="_blank" rel="noopener noreferrer" className="btn" style={{ width: '100%', justifyContent: 'center', backgroundColor: '#EDF2F7', color: 'var(--text-primary)', textDecoration: 'none', boxSizing: 'border-box' }}>
                 View details <ExternalLink size={16} />
-              </button>
+              </a>
             </div>
           ))}
         </div>

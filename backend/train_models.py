@@ -8,7 +8,7 @@ os.makedirs("models", exist_ok=True)
 
 def train_price_model():
     if not os.path.exists("data/crop_prices.csv"):
-        print("Data not found. Run generate_dummy_data.py first.")
+        print("Data not found. Run generate_data.py first.")
         return
 
     df = pd.DataFrame(pd.read_csv("data/crop_prices.csv"))
@@ -22,7 +22,7 @@ def train_price_model():
     y = df['price']
     
     # Train the model
-    # (Just training on whole dataset since this is dummy prototype)
+    # Training on full dataset
     model = RandomForestRegressor(n_estimators=50, random_state=42)
     model.fit(X, y)
     

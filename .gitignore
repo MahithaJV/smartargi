@@ -1,6 +1,5 @@
 node_modules/
 __pycache__/
-*.pkl
 .DS_Store
 frontend/dist/
 backend/venv/
